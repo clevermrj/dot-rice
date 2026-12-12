@@ -1,14 +1,17 @@
-
 #!/bin/sh
 set -eu
 
 # Files
-# Put your files in .config/bookmarks/.
+# Put your files in ~/.config/bookmarks/
 PERS_FILE="${PERS_FILE:-$HOME/.config/bookmarks/personal.txt}"
-#WORK_FILE="${WORK_FILE:-$HOME/.config/bookmarks/work.txt}"
+WORK_FILE="${WORK_FILE:-$HOME/.config/bookmarks/work.txt}"
 
-# Rofi command
-ROFI="rofi -dmenu -p 'Bookmarks:'"
+# Rofi command (vim-style: j/k move, l/Enter open, q/Esc close)
+ROFI="rofi -dmenu -p 'Bookmarks:' \
+  -kb-row-down 'Down,j' \
+  -kb-row-up 'Up,k' \
+  -kb-accept-entry 'Return,KP_Enter,l' \
+  -kb-cancel 'Escape,q'"
 
 # Browsers
 # Choose your browsers accordingly
@@ -16,14 +19,12 @@ FIREFOX="$(command -v firefox || true)"
 BRAVE="$(command -v brave || command -v brave-browser || true)"
 FALLBACK="$(command -v xdg-open || echo firefox)"
 
-
-
 emit() {
   tag="$1"; file="$2"
   [ -f "$file" ] || return 0
   # Output: "[tag] <display> :: <url or raw>"
   # We keep the whole line after '::' as the raw RHS, or the entire line if no '::'
-  grep -vE '^\s*(#|$)' "$file" | while IFS= read -r line; do
+  grep -vE '^[[:space:]]*(#|$)' "$file" | while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
       *"::"*)
         lhs="${line%%::*}"; rhs="${line#*::}"
@@ -65,7 +66,8 @@ esac
 open_with() {
   cmd="$1"
   if [ -n "$cmd" ]; then
-    nohup "$cmd" --new-tab "$url" >/dev/null 2>&1 & exit 0
+    nohup "$cmd" --new-tab "$url" >/dev/null 2>&1 &
+    exit 0
   fi
 }
 
