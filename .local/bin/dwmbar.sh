@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 mem_icon=$'\uf2db'; cal_icon=$'\uf073'; bat_icon=$'\uf240'; bolt_icon=$'\uf0e7'
+yellow='^c#e0af68^'; red='^c#f7768e^'; green='^c#9ece6a^'; reset='^d^'
 
 human() {  # kB -> 867M or 2.1G
     local kb=$1
@@ -32,10 +33,11 @@ while true; do
         break
     done
 
-    out="$mem_icon $ram | $cal_icon $when"
+    out="$yellow$mem_icon $ram$reset | $red$cal_icon $when$reset"
     if [ -n "$bat" ]; then
-        out="$out | $bat_icon $bat%"
+        out="$out | $green$bat_icon $bat%"
         [ "$state" = "Charging" ] && out="$out $bolt_icon"
+        out="$out$reset"
     fi
 
     # Only redraw the bar when something actually changed
