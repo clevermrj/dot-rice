@@ -1,4 +1,2 @@
-# Sourced by the NixOS X session wrapper (ly) before the window manager starts
 $HOME/.local/bin/wallrotate &
 $HOME/.local/bin/dwmbar.sh &
-picom &
