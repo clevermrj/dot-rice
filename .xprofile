@@ -1,2 +1,5 @@
-$HOME/.local/bin/wallrotate &
-$HOME/.local/bin/dwmbar.sh &
+if [ -z "$_XPROFILE_LOADED" ]; then
+  export _XPROFILE_LOADED=1
+  $HOME/.local/bin/wallrotate &
+  $HOME/.local/bin/dwmbar.sh &
+fi

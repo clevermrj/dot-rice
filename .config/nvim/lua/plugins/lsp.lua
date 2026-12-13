@@ -73,38 +73,37 @@ return {
       },
     })
 
-    local orig = vim.lsp.util.open_floating_preview
-    ---@diagnostic disable-next-line: duplicate-set-field
-    function vim.lsp.util.open_floating_preview(contents, syntax, opts, ...)
-      opts            = opts or {}
-      opts.border     = opts.border or 'rounded'
-      opts.max_width  = opts.max_width or 80
-      opts.max_height = opts.max_height or 24
-      opts.wrap       = opts.wrap ~= false
-      return orig(contents, syntax, opts, ...)
-    end
+    -- Borders come from vim.o.winborder (options.lua); just cap the size here.
+    local float_opts = { max_width = 80, max_height = 24 }
+
+    local highlight_augroup = vim.api.nvim_create_augroup('my.lsp.highlight', { clear = true })
+    local format_augroup    = vim.api.nvim_create_augroup('my.lsp.format', { clear = true })
 
     vim.api.nvim_create_autocmd('LspAttach', {
       group = vim.api.nvim_create_augroup('my.lsp', {}),
       callback = function(args)
         local client = assert(vim.lsp.get_client_by_id(args.data.client_id))
         local buf    = args.buf
-        local map    = function(mode, lhs, rhs) vim.keymap.set(mode, lhs, rhs, { buffer = buf }) end
+        -- nowait: 0.12 ships global grr/grn/gra/... maps; without it `gr` waits timeoutlen
+        local map    = function(mode, lhs, rhs)
+          vim.keymap.set(mode, lhs, rhs, { buffer = buf, nowait = true })
+        end
 
-        map('n', 'K', vim.lsp.buf.hover)
+        map('n', 'K', function() vim.lsp.buf.hover(float_opts) end)
         map('n', 'gd', vim.lsp.buf.definition)
         map('n', 'gD', vim.lsp.buf.declaration)
         map('n', 'gi', vim.lsp.buf.implementation)
         map('n', 'go', vim.lsp.buf.type_definition)
         map('n', 'gr', vim.lsp.buf.references)
-        map('n', 'gs', vim.lsp.buf.signature_help)
+        map('n', 'gs', function() vim.lsp.buf.signature_help(float_opts) end)
         map('n', 'gl', vim.diagnostic.open_float)
         map('n', '<F2>', vim.lsp.buf.rename)
         map({ 'n', 'x' }, '<F3>', function() vim.lsp.buf.format({ async = true }) end)
         map('n', '<F4>', vim.lsp.buf.code_action)
 
         if client:supports_method('textDocument/documentHighlight') then
-          local highlight_augroup = vim.api.nvim_create_augroup('my.lsp.highlight', { clear = false })
+          -- clear first so re-attaching (:LspRestart, 2nd client) doesn't stack duplicates
+          vim.api.nvim_clear_autocmds({ group = highlight_augroup, buffer = buf })
           vim.api.nvim_create_autocmd({ 'CursorHold', 'CursorHoldI' }, {
             buffer = buf,
             group = highlight_augroup,
@@ -122,16 +121,65 @@ return {
             and client:supports_method('textDocument/formatting')
             and not excluded_filetypes[vim.bo[buf].filetype]
         then
+          vim.api.nvim_clear_autocmds({ group = format_augroup, buffer = buf })
           vim.api.nvim_create_autocmd('BufWritePre', {
-            group = vim.api.nvim_create_augroup('my.lsp.format', { clear = false }),
+            group = format_augroup,
             buffer = buf,
             callback = function()
-              vim.lsp.buf.format({ bufnr = buf, id = client.id, timeout_ms = 1000 })
+              -- format with every attached formatter (not just the last one that attached)
+              vim.lsp.buf.format({ bufnr = buf, timeout_ms = 1000 })
             end,
           })
         end
       end,
     })
+
+    -- Drop this buffer's highlight/format autocmds when the client goes away
+    vim.api.nvim_create_autocmd('LspDetach', {
+      group = vim.api.nvim_create_augroup('my.lsp.detach', {}),
+      callback = function(args)
+        -- the detaching client is still listed here; only clean up when it's the last one
+        if #vim.lsp.get_clients({ bufnr = args.buf }) > 1 then return end
+        vim.lsp.buf.clear_references()
+        vim.api.nvim_clear_autocmds({ group = highlight_augroup, buffer = args.buf })
+        vim.api.nvim_clear_autocmds({ group = format_augroup, buffer = args.buf })
+      end,
+    })
+
+    ---------------------------------------------------------------------------
+    -- Helpers
+    ---------------------------------------------------------------------------
+    -- NixOS has no /usr/include, so ask gcc where the system headers live and
+    -- hand those paths to clangd as fallback flags (used when a project has no
+    -- compile_commands.json).
+    -- Computed lazily (first time clangd starts) and cached, so it doesn't
+    -- shell out to gcc on every nvim startup.
+    local gcc_flags_cache
+    local function gcc_include_flags()
+      if gcc_flags_cache then return gcc_flags_cache end
+      local flags = {}
+      if vim.fn.executable('gcc') == 1 then
+        local out = vim.fn.systemlist({ 'sh', '-c', 'echo | gcc -E -Wp,-v -xc - 2>&1 >/dev/null' })
+        local on = false
+        for _, l in ipairs(out) do
+          if l:match('^#include <%.%.%.>') then
+            on = true
+          elseif l:match('^End of search list') then
+            on = false
+          elseif on and not l:match('/lib/gcc/') then -- let clangd use its own builtin headers
+            table.insert(flags, '-isystem')
+            table.insert(flags, vim.trim(l))
+          end
+        end
+      end
+      -- X11 / freetype headers (installed system-wide in configuration.nix)
+      vim.list_extend(flags, {
+        '-I/run/current-system/sw/include',
+        '-I/run/current-system/sw/include/freetype2',
+      })
+      gcc_flags_cache = flags
+      return flags
+    end
 
     ---------------------------------------------------------------------------
     -- Server configs
@@ -149,7 +197,8 @@ return {
           diagnostics = { globals = { 'vim' } },
           workspace = {
             checkThirdParty = false,
-            library = vim.api.nvim_get_runtime_file('', true),
+            -- just nvim's runtime; indexing every plugin made luals slow
+            library = { vim.env.VIMRUNTIME },
           },
           telemetry = { enable = false },
         },
@@ -225,6 +274,8 @@ return {
       },
     }
 
+    -- Nix: flake auto-eval is OFF, it makes nil evaluate all of nixpkgs and
+    -- spam "evaluating file ..." into the terminal.
     vim.lsp.config['nil_ls'] = {
       cmd = { 'nil' },
       filetypes = { 'nix' },
@@ -233,6 +284,12 @@ return {
       settings = {
         ['nil'] = {
           formatting = { command = { "alejandra" } },
+          nix = {
+            flake = {
+              autoArchive = false,
+              autoEvalInputs = false,
+            },
+          },
         },
       },
     }
@@ -263,6 +320,10 @@ return {
       filetypes = { 'c', 'cpp', 'objc', 'objcpp' },
       root_markers = { 'compile_commands.json', '.clangd', 'configure.ac', 'Makefile', '.git' },
       capabilities = caps,
+      before_init = function(params)
+        params.initializationOptions = params.initializationOptions or {}
+        params.initializationOptions.fallbackFlags = gcc_include_flags()
+      end,
     }
 
     vim.lsp.config['c3lsp'] = {
@@ -282,7 +343,13 @@ return {
     vim.lsp.config['hls'] = {
       cmd = { 'haskell-language-server-wrapper', '--lsp' },
       filetypes = { 'haskell', 'lhaskell' },
-      root_markers = { 'stack.yaml', 'cabal.project', 'package.yaml', '*.cabal', 'hie.yaml', '.git' },
+      -- root_markers can't glob, so match *.cabal with a function
+      root_dir = function(bufnr, on_dir)
+        local names = { 'stack.yaml', 'cabal.project', 'package.yaml', 'hie.yaml' }
+        on_dir(vim.fs.root(bufnr, function(name)
+          return vim.list_contains(names, name) or name:match('%.cabal$') ~= nil
+        end) or vim.fs.root(bufnr, '.git'))
+      end,
       capabilities = caps,
       settings = {
         haskell = {
@@ -296,7 +363,7 @@ return {
 
     vim.lsp.config['gopls'] = {
       cmd = { 'gopls' },
-      filetypes = { 'go', 'gomod', 'gowork', 'gotmpl' },
+      filetypes = { 'go', 'gomod', 'gowork' },
       root_markers = { 'go.mod', 'go.work', '.git' },
       capabilities = caps,
       settings = {
@@ -326,20 +393,6 @@ return {
         templ = 'templ',
       },
     })
-
-    vim.lsp.config("nil_ls", {
-      settings = {
-        ["nil"] = {
-          nix = {
-            flake = {
-              autoArchive = true,
-              autoEvalInputs = true,
-            },
-          },
-        },
-      },
-    })
-
 
     ---------------------------------------------------------------------------
     -- Enable servers

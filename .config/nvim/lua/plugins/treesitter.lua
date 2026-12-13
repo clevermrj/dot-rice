@@ -1,25 +1,20 @@
 return {
-    {
-        "nvim-treesitter/nvim-treesitter",
-        build = ":TSUpdate",
-        config = function()
-            require("nvim-treesitter.configs").setup({
-                highlight = { enable = true },
-                indent = { enable = true },
-                ensure_installed = { "javascript", "typescript", "tsx", "html", "lua","c" },
-            })
-        end,
-    },
-
-    -- Add nvim-ts-autotag right below treesitter
-    {
-        "windwp/nvim-ts-autotag",
-        ft = { "javascriptreact", "typescriptreact", "javascript", "typescript", "html" },
-        dependencies = { "nvim-treesitter/nvim-treesitter" },
-        config = function()
-            require("nvim-ts-autotag").setup()
-        end,
-    },
-
-    -- Other plugins...
+  "nvim-treesitter/nvim-treesitter",
+  branch = "main",
+  lazy = false,
+  build = ":TSUpdate",
+  config = function()
+    require("nvim-treesitter").install({
+      "c", "lua", "vim", "vimdoc", "query",
+      "javascript", "typescript", "tsx", "html", "css", "json",
+      "nix", "php", "markdown", "markdown_inline", "bash",
+    })
+    vim.api.nvim_create_autocmd("FileType", {
+      callback = function(args)
+        if pcall(vim.treesitter.start, args.buf) then
+          vim.bo[args.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+        end
+      end,
+    })
+  end,
 }

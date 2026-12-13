@@ -12,6 +12,7 @@ return {
     { "<leader>E", "<cmd>NvimTreeFocus<cr>", desc = "Focus file tree" },
   },
   opts = {
+    hijack_netrw = false, -- leave :Ex / <leader>cd to netrw consistently
     view = { width = 32 },
     renderer = {
       group_empty = true,

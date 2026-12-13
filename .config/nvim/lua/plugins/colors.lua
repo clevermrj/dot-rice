@@ -1,12 +1,13 @@
-local function enable_transparency()
-    vim.api.nvim_set_hl(0, "Normal", { bg = "none" })
-end
 return {
     {
         "folke/tokyonight.nvim",
+        lazy = false,
+        priority = 1000, -- load before every other plugin
         config = function()
+            require("tokyonight").setup({
+                transparent = true, -- covers Normal, NormalNC, SignColumn, floats, etc.
+            })
             vim.cmd.colorscheme "tokyonight"
-            enable_transparency()
         end
     },
     {
@@ -15,7 +16,9 @@ return {
             "nvim-tree/nvim-web-devicons",
         },
         opts = {
-            theme = 'tokyonight',
+            options = {
+                theme = 'tokyonight',
+            },
         }
     },
 }
