@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 mem_icon=$'\uf2db'; cal_icon=$'\uf073'; bat_icon=$'\uf240'; bolt_icon=$'\uf0e7'
-yellow='^c#e0af68^'; red='^c#f7768e^'; green='^c#9ece6a^'; reset='^d^'
+# ^u^ = underline the following text in the same color (custom dwm patch); ^d^ ends it
+yellow='^c#e0af68^^u^'; red='^c#f7768e^^u^'; green='^c#9ece6a^^u^'; reset='^d^'
 
 human() {  # kB -> 867M or 2.1G
     local kb=$1
