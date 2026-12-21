@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-mem_icon=$'\uf2db'; cal_icon=$'\uf073'; bat_icon=$'\uf240'; bolt_icon=$'\uf0e7'
+bat_icon=$'\uf240'; bolt_icon=$'\uf0e7'
 # ^u^ = underline the following text in the same color (custom dwm patch); ^d^ ends it
 yellow='^c#e0af68^^u^'; red='^c#f7768e^^u^'; green='^c#9ece6a^^u^'; reset='^d^'
 
@@ -24,7 +24,8 @@ while true; do
     done < /proc/meminfo
     ram="$(human $(( total - avail )))/$(human "$total")"
 
-    printf -v when '%(%b %d (%a) %I:%M%p)T' -1
+    # e.g. "Sun, Dec 20 - 6:42pm"
+    printf -v when '%(%a, %b %-d - %-I:%M%P)T' -1
 
     bat=""; state=""
     for b in /sys/class/power_supply/BAT*; do
@@ -34,7 +35,7 @@ while true; do
         break
     done
 
-    out="$yellow$mem_icon $ram$reset | $red$cal_icon $when$reset"
+    out="${yellow}Ram: $ram$reset | $red$when$reset"
     if [ -n "$bat" ]; then
         out="$out | $green$bat_icon $bat%"
         [ "$state" = "Charging" ] && out="$out $bolt_icon"
